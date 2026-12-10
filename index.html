@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Film Craft</title>
+<meta name="theme-color" content="#141414">
+<meta name="description" content="The Film Craft handbook and Film Studio, in one app.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script>try{var l=JSON.parse(localStorage.getItem('filmcraft.look')||'{}');if(l.theme)document.documentElement.dataset.theme=l.theme}catch(e){}</script>
+<link rel="stylesheet" href="shell.css">
+<script>window.FC_BUILD = '7f6d3c536489';</script>
+<script src="config.js"></script>
+</head>
+<body>
+<header class="sbar">
+  <a class="sbrand" href="#craft" aria-label="Film Craft"><i aria-hidden="true"></i></a>
+  <nav class="stabs" role="tablist" aria-label="Apps">
+    <button role="tab" id="tab-craft" data-app="craft" aria-controls="f-craft" aria-selected="false">Craft</button>
+    <button role="tab" id="tab-studio" data-app="studio" aria-controls="f-studio" aria-selected="false">Studio</button>
+  </nav>
+  <button class="sstatus" id="syncStatus" type="button" data-state="off" title="Sync with Google Drive"><i aria-hidden="true"></i><span>Not connected</span></button>
+  <button class="smenubtn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="smenu" title="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span class="sr">Menu</span></button>
+</header>
+<div class="smenu" id="smenu" role="menu" hidden>
+  <div class="mgroup" id="mSync">
+    <p class="mhead">Sync with Google Drive</p>
+    <p class="msmall" id="mSyncLine">Your marks, notes, stills and projects, on every device.</p>
+    <button role="menuitem" data-act="connect" id="mConnect">Connect Google Drive</button>
+    <button role="menuitem" data-act="syncnow" id="mSyncNow" hidden>Sync now</button>
+    <button role="menuitem" data-act="syncsettings">Sync settings…</button>
+  </div>
+  <div class="mgroup">
+    <button role="menuitem" data-act="migrate">Bring in your offline data…</button>
+    <button role="menuitem" data-act="personal">Import personal pack…</button>
+  </div>
+  <div class="mgroup">
+    <button role="menuitem" data-act="about">About this app</button>
+  </div>
+</div>
+<main class="sframes">
+  <iframe id="f-craft" name="craft" title="Film Craft" data-app="craft" role="tabpanel" aria-labelledby="tab-craft"></iframe>
+  <iframe id="f-studio" name="studio" title="Film Studio" data-app="studio" role="tabpanel" aria-labelledby="tab-studio"></iframe>
+</main>
+<input type="file" id="filePersonal" accept=".json,application/json" hidden>
+<input type="file" id="fileBackup" accept=".zip,application/zip" hidden>
+
+<dialog id="dlgMigrate" aria-labelledby="dlgMigrateT">
+  <form method="dialog">
+    <h2 id="dlgMigrateT">Bring in your offline data</h2>
+    <p>Your work so far lives in the Film Craft and Film Studio files on your computer. Move it here in two steps, on the computer where you used them.</p>
+    <ol class="steps">
+      <li><b>In the old Film Studio</b> (the <i>Film-Studio.html</i> file), go to <b>Desk</b>, scroll to <b>Keep your work safe</b> and choose <b>Back up everything</b>. It saves <i>FilmStudio_backup_<span class="nowrap">date</span>.zip</i> to your downloads, with your Film Craft progress inside.</li>
+      <li><b>Here</b>, restore that file. Studio opens and asks whether to bring in your Film Craft progress too: say yes.<br><button type="button" class="pri" data-act="restore">Restore a backup…</button></li>
+    </ol>
+    <details class="more"><summary>Did you save frames to the Notebook, or use the post-it wall?</summary>
+      <p>Backups made by the old Studio leave out two things: the <b>Notebook entries saved from stills</b> and Studio's <b>post-it wall</b> (plus its print and calculator settings). To bring those too, use this helper instead of step 1:</p>
+      <ol><li><a href="export-old.html" download="Export-for-web.html">Download the export helper</a> and open it <b>from your computer</b> in the same browser you used for the old apps (double-click it).</li>
+      <li>Choose <b>Make the backup</b>. It reads everything the old apps saved and makes a complete backup ZIP. Restore that ZIP here, as in step 2.</li></ol>
+    </details>
+    <p class="msmall">Once you connect Google Drive, the restored data goes to your other devices too. Video files stay on the computer; other devices show stills and notes.</p>
+    <div class="dbtns"><button value="close">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgSync" aria-labelledby="dlgSyncT">
+  <form method="dialog">
+    <h2 id="dlgSyncT">Sync settings</h2>
+    <p class="msmall">Sync keeps one copy of your data in a hidden app folder of your Google Drive. Only this app can see it.</p>
+    <label class="fld"><span>Google OAuth client id</span><input id="clientId" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com"></label>
+    <p class="msmall">Leave it empty to use the one in config.js.</p>
+    <p class="msmall" id="syncInfo"></p>
+    <div class="dbtns"><button value="cancel">Cancel</button><button value="disconnect" id="btnDisconnect" class="danger">Disconnect</button><button value="save" class="pri">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAbout" aria-labelledby="dlgAboutT">
+  <form method="dialog">
+    <h2 id="dlgAboutT">Film Craft</h2>
+    <p>The handbook (Craft) and the workshop (Studio), side by side. Each tab keeps its place while you switch. Everything is saved in this browser, and works offline once opened.</p>
+    <p class="msmall">Version <span id="buildId"></span>. <span id="personalLine"></span></p>
+    <div class="dbtns"><button value="close">Close</button></div>
+  </form>
+</dialog>
+
+<div class="stoast" id="stoast" role="status" aria-live="polite" hidden></div>
+<script src="sync.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

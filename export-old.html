@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export Film Craft and Film Studio for the web app</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141414);--ink:light-dark(#151515,#ececea);--muted:light-dark(#5f5f5a,#a3a39d);--line:light-dark(#e2e1dc,#2e2e2c);--accent:light-dark(#c2410c,#ff8a3d)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Helvetica Neue",Arial,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 20px}
+h1{font-size:24px;margin:0 0 8px}
+.muted{color:var(--muted);font-size:14px}
+button{font:600 15px inherit;border:0;border-radius:8px;padding:11px 18px;background:var(--accent);color:#fff;cursor:pointer}
+button:disabled{opacity:.5}
+#log{margin-top:18px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font-size:14px;white-space:pre-wrap;min-height:3em}
+</style>
+</head>
+<body>
+<main>
+<h1>Export your offline data for the web app</h1>
+<p>This page reads what the old <b>Film Craft</b> and <b>Film Studio</b> files saved in this browser and makes one complete backup ZIP: marks, notes, progress, films with their scenes, stills, projects, scripts, boards, the Notebook entries saved from stills, the post-it wall and Studio's print and calculator settings.</p>
+<p class="muted">Open this file from your computer (double-click it), in the same browser you used for the old apps. Nothing is uploaded; the ZIP goes to your downloads. Then, in the web app, choose <b>Menu › Bring in your offline data › Restore a backup</b>.</p>
+<p><button id="go">Make the backup</button></p>
+<div id="log" role="status" aria-live="polite">Ready.</div>
+</main>
+<script>
+(function () {
+  const log = m => { document.getElementById('log').textContent = m; };
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  /* stored ZIP, the same layout Film Studio writes and reads */
+  class ZipWriter {
+    constructor() { this.parts = []; this.cd = []; this.off = 0; }
+    async add(name, data) {
+      const u8 = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : new TextEncoder().encode(data);
+      const nm = new TextEncoder().encode(name), crc = crc32(u8);
+      const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint32(14, crc, true); h.setUint32(18, u8.length, true); h.setUint32(22, u8.length, true); h.setUint16(26, nm.length, true);
+      const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint32(16, crc, true); c.setUint32(20, u8.length, true); c.setUint32(24, u8.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, this.off, true);
+      this.parts.push(h.buffer, nm, u8); this.cd.push(c.buffer, nm); this.off += 30 + nm.length + u8.length;
+    }
+    finish() { const size = this.cd.reduce((a, b) => a + b.byteLength, 0), n = this.cd.length / 2; const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, n, true); e.setUint16(10, n, true); e.setUint32(12, size, true); e.setUint32(16, this.off, true); return new Blob([...this.parts, ...this.cd, e.buffer], { type: 'application/zip' }); }
+  }
+  async function readDb() {
+    const list = indexedDB.databases ? await indexedDB.databases() : [{ name: 'film-studio' }];
+    if (!list.some(d => d.name === 'film-studio')) return null;
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('film-studio'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onupgradeneeded = () => { r.transaction.abort(); rej(new Error('none')); }; });
+    const out = {};
+    for (const s of ['films', 'stills', 'projects', 'docs', 'boards']) {
+      out[s] = db.objectStoreNames.contains(s) ? await new Promise((res, rej) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }) : [];
+    }
+    db.close();
+    return out;
+  }
+  document.getElementById('go').addEventListener('click', async e => {
+    const btn = e.target; btn.disabled = true;
+    try {
+      log('Reading…');
+      const ls = k => localStorage.getItem(k);
+      const keys = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('filmcraft.')) keys[k] = ls(k); }
+      const db = await readDb().catch(() => null) || { films: [], stills: [], projects: [], docs: [], boards: [] };
+      const kvs = db.films.filter(f => f.kv), films = db.films.filter(f => !f.kv);
+      const nb = (kvs.find(f => f.id === '__kv:notebook') || {}).v || null;
+      const extraLs = {}; ['studio.postits', 'studio.calc', 'film-studio.print'].forEach(k => { if (ls(k) != null) extraLs[k] = ls(k); });
+      if (!films.length && !db.stills.length && !db.projects.length && !Object.keys(keys).length) { log('Nothing found in this browser. Open this file in the browser where you used the old apps, from your computer (not from the web).'); btn.disabled = false; return; }
+      const z = new ZipWriter(); let n = 0;
+      for (const s of db.stills) { if (s.blob) await z.add(`stills/${s.id}.jpg`, s.blob); if (s.thumb) await z.add(`thumbs/${s.id}.jpg`, s.thumb); if (++n % 25 === 0) log(`Packing stills: ${n} of ${db.stills.length}…`); }
+      const fc = { state: ls('filmcraft.v1'), atlas: ls('filmcraft.atlasui'), marks: ls('filmcraft.marks'), keys };
+      await z.add('studio.json', JSON.stringify({ format: 'film-studio-backup', version: 2, created: new Date().toISOString(), films, stills: db.stills.map(({ blob, thumb, ...m }) => m), projects: db.projects, docs: db.docs, boards: db.boards, filmcraft: fc, extra: { ls: extraLs, kv: nb ? { notebook: nb } : {} } }));
+      const blob = z.finish(), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `FilmStudio_complete_backup_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      log(`Done: ${films.length} films, ${db.stills.length} stills, ${db.projects.length} projects, ${db.docs.length} pages, ${db.boards.length} boards, ${Object.keys(keys).length} Film Craft settings${nb ? ', ' + nb.length + ' Notebook entries' : ''}${extraLs['studio.postits'] ? ', the post-it wall' : ''}.\nThe ZIP is in your downloads. Restore it in the web app.`);
+    } catch (err) { log('Could not make the backup: ' + err.message); }
+    btn.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>
