@@ -504,6 +504,8 @@
     await Promise.all(Array.from({ length: Math.min(n, list.length) }, work));
   }
 
+  const TAB_THROTTLE = 30 * 1000;
+  let lastFinished = 0;
   async function syncNow(reason) {
     if (!connected()) { paint(); return null; }
     if (running) { again = true; return running; }
@@ -520,7 +522,7 @@
     };
     running = run();
     try { return await running; } finally {
-      running = null;
+      running = null; lastFinished = now();
       if (again) { again = false; setTimeout(() => syncNow('again'), 50); }
     }
   }
@@ -577,7 +579,12 @@
 
   window.FCSync = {
     init, connect, disconnect, syncNow, localChanged,
-    trigger(reason) { if (connected()) setTimeout(() => syncNow(reason), 200); },
+    trigger(reason) {
+      if (!connected()) return;
+      /* a tab switch is frequent: skip it when a sync finished less than 30 s ago */
+      if (reason === 'tab' && (running || now() - lastFinished < TAB_THROTTLE)) return;
+      setTimeout(() => syncNow(reason), 200);
+    },
     state() { const v = view(); return { connected: connected(), state: v.state, line: v.state === 'ok' ? v.label + '.' : v.title }; },
     /* for tests and for wiring other back ends */
     useAdapter(a) { adapter = a; paint(); },

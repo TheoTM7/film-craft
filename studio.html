@@ -852,6 +852,22 @@ table.grid tr.done td{opacity:.55}
 .mkstage figcaption{font-size:13px;color:#aaa;margin-top:6px}.lnk{background:none;border:0;color:#ffb000;cursor:pointer;font:inherit;text-decoration:underline;padding:0}
 .mkfoot{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:10px 14px 16px;border-top:1px solid #333}
 .mkfoot .inp{background:#1b1b1b;color:#eee;border-color:#444}.mkfoot .f span{color:#aaa}
+.prpick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 12px}
+.pvmorebox{display:flex;justify-content:center}.pvmore{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;margin:14px auto 4px;padding:10px 14px;border:1px dashed var(--line2);border-radius:10px;background:var(--card)}
+.prprep{position:fixed;inset:0;z-index:120;background:rgba(10,10,10,.45);display:grid;place-items:center;padding:20px}
+.prprepbox{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:min(380px,94vw);display:grid;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.prprepbox .btn{justify-self:end}.prbarw{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.prbarw i{display:block;height:100%;background:var(--accent);transition:width .2s}
+.modal.spick{width:min(1040px,96vw);height:min(860px,92vh);display:flex;flex-direction:column;gap:10px;padding:18px}
+.spick .sphead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.spick .sphead h3{margin:0}
+.spfil{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.spfil .inp{width:auto;flex:1 1 140px;min-width:0;max-width:240px;padding:6px 8px;font-size:13.5px}.spfil input[type=search]{flex:2 1 180px;max-width:none}
+.spfil .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.spbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.spbar .small{margin-left:auto}
+.spgrid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 10px;align-content:start;padding:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sptile{content-visibility:auto;contain-intrinsic-size:auto 120px;appearance:none;border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit;display:block;width:100%}
+.sptile .im{display:grid}.sptile img{width:100%;height:100%;object-fit:cover}.sptile:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.sptile .cap b{font-size:12px}.sptile:not(.sel) .ck{color:transparent}
+.sptip{margin:0}.spick .acts{margin-top:0;align-items:center}.spick .acts .grow{flex:1}
+@media (max-width:560px){.modal.spick{width:100vw;height:100%;max-height:none;border-radius:0;padding:12px}.spbg{padding:0}.spgrid{grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px 6px}.spfil .inp{flex:1 1 45%;max-width:none}.sptip{display:none}.sptile .cap b{display:none}}
 .psgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;max-height:60vh;overflow:auto}
 .psgrid button{border:2px solid transparent;padding:0;border-radius:6px;overflow:hidden;cursor:pointer;background:none;line-height:0}.psgrid button:hover,.psgrid button:focus{border-color:var(--accent)}.psgrid img{width:100%;aspect-ratio:16/9;object-fit:cover}
 @media (max-width:800px){.mkstage.n2{grid-template-columns:1fr}.mkgrp{border-left:0;padding-left:0}}
@@ -2981,26 +2997,45 @@ function tonerProcess(c, look) {
   for (let i = 0; i < n; i++) { const v = Math.max(0, Math.min(255, out[i])); p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = v; p[i * 4 + 3] = 255; }
   g.putImageData(d, 0, 0);
 }
-function tonerURL(src, look) {
-  const key = look + '|' + src; if (TONER_CACHE.has(key)) return TONER_CACHE.get(key);
+function tonerURL(src, look, maxW = 1600) {
+  const key = look + '|' + maxW + '|' + src; if (TONER_CACHE.has(key)) return TONER_CACHE.get(key);
   const pr = new Promise(res => {
-    const im = new Image(); im.onload = () => {
-      const W = Math.min(1600, im.naturalWidth || 1), H = Math.round(W * (im.naturalHeight || 1) / (im.naturalWidth || 1));
-      const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, 0, 0, W, H);
-      try { tonerProcess(c, look); c.toBlob(b => res(b ? URL.createObjectURL(b) : src), 'image/jpeg', .9); } catch (e) { res(src); }
-    }; im.onerror = () => res(src); im.src = src;
+    const im = new Image(); im.decoding = 'async';
+    const go = () => {
+      const W = Math.min(maxW, im.naturalWidth || 1), H = Math.round(W * (im.naturalHeight || 1) / (im.naturalWidth || 1));
+      const draw = bmp => { try { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(bmp, 0, 0, W, H); bmp.close && bmp.close(); tonerProcess(c, look); c.toBlob(b => res(b ? URL.createObjectURL(b) : src), 'image/jpeg', .9); } catch (e) { res(src); } };
+      /* decode and scale off the main thread where the browser can */
+      if (window.createImageBitmap) createImageBitmap(im, { resizeWidth: W, resizeHeight: H, resizeQuality: 'medium' }).then(draw, () => draw(im)); else draw(im);
+    };
+    im.src = src;
+    (im.decode ? im.decode() : new Promise((ok, no) => { im.onload = ok; im.onerror = no; })).then(go, () => res(src));
   });
   TONER_CACHE.set(key, pr); return pr;
 }
-async function tonerize(root, look = tonerLook()) {
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function tonerOne(img, look) {
+  if (!img || img.dataset.tn === look || img.closest('[data-notoner]') || !(img.dataset.src0 || img.getAttribute('src'))) return;
+  const src0 = img.dataset.src0 || img.src; img.dataset.src0 = src0;
+  const url = look === 'colour' ? src0 : await tonerURL(src0, look, +img.dataset.tmax || 1600);
+  if (img.dataset.src0 !== src0) return; img.src = url; img.dataset.tn = look; img.style.filter = 'none';
+}
+/* one image at a time, yielding between images, so a sheet of hundreds of stills never freezes the page.
+   opts.stop() ends it early (the preview was redrawn); opts.progress(done, total) reports. */
+async function tonerize(root, look = tonerLook(), opts = {}) {
   if (!root) return;
   const imgs = [...root.querySelectorAll('img')].filter(i => (i.dataset.src0 || i.getAttribute('src')) && i.dataset.tn !== look && !i.closest('[data-notoner]'));
-  await Promise.all(imgs.map(async img => {
-    const src0 = img.dataset.src0 || img.src; img.dataset.src0 = src0;
-    const url = look === 'colour' ? src0 : await tonerURL(src0, look);
-    if (img.dataset.src0 !== src0) return; img.src = url; img.dataset.tn = look; img.style.filter = 'none';
-    if (!img.complete) await new Promise(r => { img.onload = img.onerror = r; });
-  }));
+  for (let i = 0; i < imgs.length; i++) {
+    if (opts.stop && opts.stop()) return false;
+    await tonerOne(imgs[i], look); opts.progress && opts.progress(i + 1, imgs.length); await tick();
+  }
+  return true;
+}
+/* the preview: tone only the images that come into view, one at a time */
+function lazyToner(isLive) {
+  const look = tonerLook(), q = [], seen = new WeakSet(); let busy = false;
+  const pump = async () => { if (busy) return; busy = true; while (q.length && isLive()) { const img = q.shift(); if (img.isConnected) { await tonerOne(img, look); await tick(); } } busy = false; };
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting && !seen.has(e.target)) { seen.add(e.target); io.unobserve(e.target); q.push(e.target); } }); pump(); if (!isLive()) io.disconnect(); }, { rootMargin: '400px' }) : null;
+  return { watch(root) { const imgs = [...root.querySelectorAll('img')].filter(i => !i.closest('[data-notoner]')); if (!io) { q.push(...imgs); pump(); return; } imgs.forEach(i => io.observe(i)); }, stop() { io && io.disconnect(); q.length = 0; } };
 }
 
 /* ================= print: every template, blank or filled, any ratio, any grid ================= */
@@ -3014,8 +3049,20 @@ const P_CATS = [
   { id: 'write', name: 'Writing', blurb: 'Scripts, structure, characters, scenes' },
   { id: 'prod', name: 'On set', blurb: 'Paperwork for the shoot and the set' },
 ];
-let PR = { tpl: null, o: {}, sel: [] };
+let PR = { tpl: null, o: {}, full: false, gen: 0 };
 try { PR.store = JSON.parse(localStorage.getItem('film-studio.print') || '{}'); } catch (e) { PR.store = {}; }
+/* the stills chosen for printing ("Your selection"): kept in localStorage so it survives reloads and syncs.
+   Read through every time (sync can change it); ids of deleted stills are left out. */
+const PR_SEL_KEY = 'film-studio.printsel';
+const prSelCache = { raw: undefined, ids: [] };
+function prSelRaw() { let raw = null; try { raw = localStorage.getItem(PR_SEL_KEY); } catch (e) {} if (raw !== prSelCache.raw) { prSelCache.raw = raw; try { const a = JSON.parse(raw || '[]'); prSelCache.ids = Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch (e) { prSelCache.ids = []; } } return prSelCache.ids; }
+Object.defineProperty(PR, 'sel', {
+  get() { const ids = prSelRaw(); if (!ids.length) return []; const have = new Set(D.stills.map(x => x.id)); return ids.filter(id => have.has(id)); },
+  set(v) { const ids = [...new Set([...(v || [])].filter(Boolean))]; try { if (ids.length) localStorage.setItem(PR_SEL_KEY, JSON.stringify(ids)); else localStorage.removeItem(PR_SEL_KEY); } catch (e) {} prSelCache.raw = undefined; },
+});
+/* drop ids of stills that are gone, once the stills are loaded */
+function prSelPrune() { const ids = prSelRaw(); if (!ids.length || !D.stills.length) return; const ok = PR.sel; if (ok.length !== ids.length) PR.sel = ok; }
+const PREVIEW_PAGES = 4, PREVIEW_MORE = 8, BIG_SET = 60;
 const prSave = () => { try { localStorage.setItem('film-studio.print', JSON.stringify(PR.store)); } catch (e) {} };
 
 /* ---------- option builders ---------- */
@@ -3081,11 +3128,13 @@ function srcName(src) {
   return '';
 }
 function stillItem(s, i, hi) {
+  hi = hi && PR.full; /* full-size images only when printing; the preview uses thumbnails */
   const f = filmById(s.film) || {};
   const byCat = {}; (s.tags || []).forEach(t => { const c = TAG_CAT_OF[t]; const key = c ? c.id : 'own'; (byCat[key] = byCat[key] || []).push(tagName(t)); });
   return { n: i + 1, img: hi ? fullURL(s) : thumbURL(s), t: s.t, film: f.title || '', pal: s.pal || [], avg: s.avg, note: s.note || '', tags: byCat, still: s };
 }
 function itemsFrom(src, hi) {
+  hi = hi && PR.full;
   const [k, id] = String(src).split(':');
   let st = null;
   if (k === 'all') st = D.stills;
@@ -3232,7 +3281,7 @@ T({
     const tot = p ? d.budget.reduce((a, b) => a + (+b.qty || 0) * (+b.cost || 0), 0) : 0;
     return { pages: [`<div class="pitch">${p ? `<h1>${esc(p.title)}</h1>` : o.title && o.title !== ctx.tpl.name ? `<h1>${esc(o.title)}</h1>` : `<span class="small9">Title</span><div class="ln" style="height:12mm"></div>`}
       <p class="lg">${esc(d.logline || '')}</p>${p && d.logline ? '' : ln(2, 8)}
-      <div class="fb" style="height:${ctx.H * .33}mm">${key ? `<img src="${fullURL(key)}" style="object-fit:cover">` : '<em>Key image</em>'}</div>
+      <div class="fb" style="height:${ctx.H * .33}mm">${key ? `<img src="${PR.full ? fullURL(key) : thumbURL(key)}" style="object-fit:cover">` : '<em>Key image</em>'}</div>
       <div class="palrow" style="height:7mm">${(pal.length ? pal : Array(6).fill('')).map(h => `<i style="${h ? 'background:' + h : 'border:.3mm dashed #999'}"></i>`).join('')}</div>
       <div class="two"><div>${box('Synopsis', ctx.H * .25, (d.synopsis || '').slice(0, 1100))}</div><div>${fl('Format', p ? KINDS[p.kind].name : '')}${fl('Length')}${fl('Shoot', p && d.days.length ? plural(d.days.length, 'day') : '')}${fl('Budget', p && tot ? (d.currency || '') + ' ' + tot.toLocaleString() : '')}${fl('Theme', d.theme || d.thesis || '')}${fl('Status')}${box('Why now, why me', 30, d.why || '')}</div></div>
       <p class="small9" style="margin-top:3mm">${esc(o.contact || '')}</p></div>`] };
@@ -3607,8 +3656,16 @@ function optsFor(t) {
   const saved = PR.store[t.id] || {}; const o = { paper: t.defPaper || 'A4', orient: t.defOrient || 'portrait', margin: 12, title: t.name, head: true };
   t.opts.forEach(x => o[x.k] = x.def);
   const sx = t.opts.find(x => x.k === 'src');
-  if (PR.sel.length && sx && sx.kinds.includes('stills') && !saved.src) o.src = 'sel';
+  if (sx && sx.kinds.includes('stills') && !saved.src && (o.src === 'all' || PR.sel.length)) o.src = defaultStillsSrc(o.src);
   Object.assign(o, saved); return o;
+}
+/* Your selection if there is one, else Favourites, else one film; All stills only for a small library */
+function defaultStillsSrc(def = 'all') {
+  if (PR.sel.length) return 'sel';
+  if (def !== 'all' || D.stills.length <= BIG_SET) return def;
+  if (D.stills.some(s => s.fav)) return 'fav';
+  const last = D.stills.reduce((a, s) => (!a || (s.created || 0) > (a.created || 0) ? s : a), null);
+  return last && filmById(last.film) ? 'film:' + last.film : def;
 }
 function renderTpl(t, o) {
   let [PW, PH] = PAPERS[o.paper] || PAPERS.A4; if (o.orient === 'landscape') [PW, PH] = [PH, PW];
@@ -3636,24 +3693,44 @@ VIEWS.print = (main, [id, ...more]) => {
   if (id === 'postits') return postitView(main);
   const t = id && tplById(id);
   if (!t) return printCatalogue(main);
-  PR.tpl = t.id;
+  PR.tpl = t.id; prSelPrune();
   const o = optsFor(t);
   main.innerHTML = `<div class="prv">${prSideNav(t.id)}
     <section class="prdesk"><div class="prbar"><div><h1>${esc(t.name)}</h1><p class="small" style="margin:2px 0 0">${esc(t.blurb)} ${t.ch && CH[t.ch] ? chLink(t.ch, 'Read ' + CH[t.ch].num) : ''}</p></div><span class="grow"></span><span class="small" id="pcount"></span><select class="inp" id="pzoom" aria-label="Preview size" style="width:auto">${[['0', 'Fit width'], ['35', 'Small'], ['60', 'Medium'], ['100', 'Actual size']].map(([v, l]) => `<option value="${v}" ${String(PREFS.pzoom || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div id="pview" class="pview"></div></section>
     <aside class="propts" aria-label="Options"><div id="popts"></div><button class="btn pri" id="pgo" style="width:100%;justify-content:center;margin-top:16px;padding:11px">Print or save as PDF</button>
     <p class="small" style="margin-top:10px">In the print dialog choose <b>Save as PDF</b> or a printer. Keep the scale at 100%${'.'}</p><button class="btn sm ghost" id="preset">Reset these options</button></aside></div>`;
   const drawOpts = () => { $('#popts', main).innerHTML = optsHTML(t, o); };
+  /* The preview shows only the first few pages, with thumbnails, toned as they scroll into view.
+     Printing builds every page at full size (doPrint). */
+  let shown = PREVIEW_PAGES, lastSrc = o.src, toner = null;
   const draw = () => {
+    if (o.src !== lastSrc) { shown = PREVIEW_PAGES; lastSrc = o.src; }
+    const gen = ++PR.gen, live = () => PR.gen === gen && main.isConnected;
+    toner && toner.stop(); toner = lazyToner(live);
     const r = renderTpl(t, o), view = $('#pview', main);
     if (r.flow) { view.innerHTML = `<div class="pgs" style="--pw:${r.PW}mm"><div class="pg flow ${r.font === 'script' ? 'script' : ''}" style="width:${r.PW}mm;min-height:${r.PH}mm;padding:${r.margin}">${r.flow}</div></div><p class="small pvnote">Long documents are split into pages when you print${r.pageNo ? ', with page numbers' : ''}.</p>`; $('#pcount', main).textContent = ''; }
-    else { view.innerHTML = `<div class="pgs">${r.pages.join('')}</div>${r.note ? `<p class="small pvnote">${esc(r.note)}</p>` : ''}`; $('#pcount', main).textContent = plural(r.pages.length, 'page'); }
+    else {
+      const total = r.pages.length;
+      const more = () => { const left = total - shown; return left > 0 ? `<div class="pvmore"><span class="small">Showing ${shown} of ${plural(total, 'page')}. Printing includes every page.</span><button class="btn sm" type="button" data-pvmore>Show ${Math.min(PREVIEW_MORE, left)} more ${Math.min(PREVIEW_MORE, left) === 1 ? 'page' : 'pages'}</button></div>` : ''; };
+      view.innerHTML = `<div class="pgs">${r.pages.slice(0, shown).join('')}</div><div class="pvmorebox">${more()}</div>${r.note ? `<p class="small pvnote">${esc(r.note)}</p>` : ''}`;
+      $('#pcount', main).textContent = plural(total, 'page');
+      $('.pvmorebox', view).onclick = e => {
+        if (!e.target.closest('[data-pvmore]')) return;
+        const from = shown; shown = Math.min(total, shown + PREVIEW_MORE);
+        const pgs = view.querySelector('.pgs'), tmp = document.createElement('div'); tmp.innerHTML = r.pages.slice(from, shown).join('');
+        const added = [...tmp.children]; added.forEach(x => pgs.appendChild(x)); added.forEach(x => toner.watch(x));
+        $('.pvmorebox', view).innerHTML = more(); const b = $('[data-pvmore]', view); (b || $('#pgo', main)).focus({ preventScroll: true });
+      };
+    }
     const fit = () => { const z = +$('#pzoom', main).value || 0; const avail = view.clientWidth - 48; const pw = r.PW * 3.7795; view.querySelector('.pgs').style.zoom = z ? z / 100 : Math.min(1, avail / pw); };
-    fit(); PR.fit = fit; tonerize(view);
+    fit(); PR.fit = fit; toner.watch(view);
   };
   drawOpts(); draw();
   const upd = e => {
     const k = e.target.dataset.o; if (!k) return;
-    o[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (o[k] === v && e.type === 'change' && (e.target.type === 'text' || e.target.type === 'number')) return; /* already applied while typing */
+    o[k] = v;
     PR.store[t.id] = { ...o }; prSave();
     if (k === 'ar' || k === 'src' || k === 'lay' || k === 'by' || k === 'ans') drawOpts();
     draw();
@@ -3663,6 +3740,15 @@ VIEWS.print = (main, [id, ...more]) => {
   $('#pzoom', main).addEventListener('change', e => { PREFS.pzoom = +e.target.value; savePrefs(); PR.fit && PR.fit(); });
   $('#preset', main).onclick = () => { delete PR.store[t.id]; prSave(); route(); };
   $('#pgo', main).onclick = () => doPrint(t, o);
+  $('#popts', main).addEventListener('click', async e => {
+    if (!e.target.closest('[data-pickst]')) return;
+    const ids = await pickStills(PR.sel); if (ids === null) return;
+    PR.sel = ids;
+    const sx = t.opts.find(x => x.k === 'src');
+    if (ids.length) o.src = 'sel'; else if (o.src === 'sel') o.src = sx && sx.kinds.includes('blank') ? 'blank' : defaultStillsSrc('all');
+    PR.store[t.id] = { ...o }; prSave(); drawOpts(); draw();
+    const b = $('[data-pickst]', main); b && b.focus();
+  });
   window.addEventListener('resize', debounce(() => PR.fit && PR.fit(), 150));
 };
 function optsHTML(t, o) {
@@ -3672,7 +3758,7 @@ function optsHTML(t, o) {
     ${row('Title at the top', `<input class="inp" data-o="title" value="${esc(o.title)}">`)}
     <label class="pck"><input type="checkbox" data-o="head" ${o.head !== false ? 'checked' : ''}> Header line on each page</label>`;
   const one = x => {
-    if (x.t === 'src') { const g = srcOptions(x.kinds); return row(x.label, `<select class="inp" data-o="src">${g.map(([lab, list]) => (lab ? `<optgroup label="${esc(lab)}">` : '') + list.map(([v, l]) => `<option value="${esc(v)}" ${o.src === v ? 'selected' : ''}>${esc(l)}</option>`).join('') + (lab ? '</optgroup>' : '')).join('')}</select>`); }
+    if (x.t === 'src') { const g = srcOptions(x.kinds), pick = x.kinds.includes('stills') && D.stills.length; return row(x.label, `<select class="inp" data-o="src">${g.map(([lab, list]) => (lab ? `<optgroup label="${esc(lab)}">` : '') + list.map(([v, l]) => `<option value="${esc(v)}" ${o.src === v ? 'selected' : ''}>${esc(l)}</option>`).join('') + (lab ? '</optgroup>' : '')).join('')}</select>`) + (pick ? `<div class="prpick"><button class="btn sm" type="button" data-pickst>Choose stills…</button>${PR.sel.length ? `<span class="small">${plural(PR.sel.length, 'still')} chosen</span>` : ''}</div>` : ''); }
     if (x.t === 'ar') return row(x.label, `<select class="inp" data-o="ar">${RATIOS.map(([v, l]) => `<option value="${v}" ${String(o.ar) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${o.ar === 'custom' ? `<div class="row" style="margin-top:6px;flex-wrap:nowrap"><input class="inp" type="number" min="1" step="0.01" data-o="arw" value="${esc(o.arw || 16)}" aria-label="Width"><span>:</span><input class="inp" type="number" min="1" step="0.01" data-o="arh" value="${esc(o.arh || 9)}" aria-label="Height"></div>` : ''}`);
     if (x.t === 'sel') return row(x.label, `<select class="inp" data-o="${x.k}">${x.list.map(([v, l]) => `<option value="${esc(v)}" ${String(o[x.k]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`);
     if (x.t === 'num') return row(x.label, `<input class="inp" type="number" min="${x.min}" max="${x.max}" ${x.step ? `step="${x.step}"` : ''} data-o="${x.k}" value="${esc(o[x.k])}">`);
@@ -3692,12 +3778,107 @@ function optsHTML(t, o) {
     ${layout.map(one).join('')}${checks.length ? `<div class="pchecks">${checks.map(one).join('')}</div>` : ''}
     <details class="pdet"><summary>Page</summary>${common}</details>`;
 }
-function doPrint(t, o) {
-  const r = renderTpl(t, o), P = $('#print');
-  let st = $('#pagestyle'); if (!st) { st = document.createElement('style'); st.id = 'pagestyle'; document.head.appendChild(st); }
-  if (r.flow) { st.textContent = `@page{size:${r.PW}mm ${r.PH}mm;margin:${r.margin};${r.pageNo ? '@top-right{content:counter(page) ".";font:12pt "Courier Prime","Courier New",monospace}' : ''}}@page:first{@top-right{content:none}}`; P.innerHTML = `<div class="flow ${r.font === 'script' ? 'script' : ''}">${r.flow}</div>`; }
-  else { st.textContent = `@page{size:${r.PW}mm ${r.PH}mm;margin:0}`; P.innerHTML = r.pages.join(''); }
-  tonerize(P).then(() => Promise.all($$('img', P).map(i => i.complete ? 0 : new Promise(res => { i.onload = i.onerror = res; })))).then(() => setTimeout(() => window.print(), 80));
+async function doPrint(t, o) {
+  if (PR.printing) return;
+  const btn = $('#pgo'), label = btn && btn.innerHTML;
+  let r; PR.full = true; try { r = renderTpl(t, o); } finally { PR.full = false; }
+  const n = r.flow ? 0 : r.pages.length;
+  const ov = document.createElement('div'); ov.className = 'prprep'; ov.setAttribute('role', 'status'); ov.setAttribute('aria-live', 'polite');
+  ov.innerHTML = `<div class="prprepbox"><b>${n ? `Preparing ${plural(n, 'page')}…` : 'Preparing the document…'}</b><div class="prbarw"><i style="width:0%"></i></div><span class="small" data-pp></span><button class="btn sm" type="button" data-ppc>Cancel</button></div>`;
+  let cancelled = false; $('[data-ppc]', ov).onclick = () => { cancelled = true; };
+  document.body.appendChild(ov); PR.printing = true; if (btn) { btn.disabled = true; btn.textContent = 'Preparing…'; }
+  try {
+    await tick();
+    const P = $('#print');
+    let st = $('#pagestyle'); if (!st) { st = document.createElement('style'); st.id = 'pagestyle'; document.head.appendChild(st); }
+    if (r.flow) { st.textContent = `@page{size:${r.PW}mm ${r.PH}mm;margin:${r.margin};${r.pageNo ? '@top-right{content:counter(page) ".";font:12pt "Courier Prime","Courier New",monospace}' : ''}}@page:first{@top-right{content:none}}`; P.innerHTML = `<div class="flow ${r.font === 'script' ? 'script' : ''}">${r.flow}</div>`; }
+    else {
+      st.textContent = `@page{size:${r.PW}mm ${r.PH}mm;margin:0}`; P.innerHTML = '';
+      for (let i = 0; i < r.pages.length && !cancelled; i += 20) { P.insertAdjacentHTML('beforeend', r.pages.slice(i, i + 20).join('')); await tick(); }
+    }
+    /* tone each still only as large as it prints: about 300 dpi for its share of the page width */
+    $$('.pg', P).forEach(pg => { const im = $$('img', pg); if (!im.length) return; const per = Math.ceil(Math.sqrt(im.length)), px = Math.round(r.PW / per / 25.4 * 300); im.forEach(i => { i.dataset.tmax = Math.max(640, Math.min(1600, px)); }); });
+    const bar = $('.prbarw i', ov), pp = $('[data-pp]', ov);
+    const ok = await tonerize(P, tonerLook(), { stop: () => cancelled, progress: (d, all) => { bar.style.width = Math.round(d / all * 100) + '%'; pp.textContent = `Toning stills for the printer: ${d} of ${all}`; } });
+    if (ok === false || cancelled) { P.innerHTML = ''; return; }
+    pp.textContent = 'Loading images…';
+    await Promise.all($$('img', P).map(i => i.complete ? 0 : new Promise(res => { i.onload = i.onerror = res; })));
+    ov.remove(); await new Promise(res => setTimeout(res, 80));
+    window.print();
+  } finally { ov.remove(); PR.printing = false; if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
+}
+/* ---------- Choose stills…: tick the stills to print; resolves to the ids, or null if cancelled ---------- */
+function pickStills(initial = []) {
+  return new Promise(res => {
+    const chosen = new Set(initial), F = { q: '', film: '', board: '', scene: '', tag: '', fav: false, only: false };
+    let list = [], anchor = -1, gen = 0;
+    const tags = [...new Set(D.stills.flatMap(s => s.tags || []))].map(t => [t, tagName(t)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const scenes = D.films.flatMap(f => (f.scenes || []).map(sc => ({ id: sc.id, f, sc, label: `${f.title}: ${sc.title}` })));
+    const filmOf = s => (filmById(s.film) || {}).title || '';
+    const fo = new Map(D.films.map((f, i) => [f.id, i])), ordered = D.stills.slice().sort((a, b) => ((fo.get(a.film) ?? 1e9) - (fo.get(b.film) ?? 1e9)) || ((a.t || 0) - (b.t || 0)));
+    const sel = (k, ph, opts) => `<select class="inp" data-pf="${k}" aria-label="${ph}"><option value="">${ph}</option>${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`;
+    const bg = document.createElement('div'); bg.className = 'modal-bg spbg';
+    bg.innerHTML = `<div class="modal spick" role="dialog" aria-modal="true" aria-labelledby="sphd">
+      <div class="sphead"><h3 id="sphd">Choose stills to print</h3><span class="small" data-spcount></span></div>
+      <div class="spfil">
+        <input class="inp" type="search" data-pf="q" placeholder="Search film, tag, note…" aria-label="Search stills">
+        ${D.films.length ? sel('film', 'All films', D.films.map(f => [f.id, f.title])) : ''}
+        ${D.boards.length ? sel('board', 'Any board', D.boards.map(b => [b.id, b.title])) : ''}
+        ${scenes.length ? sel('scene', 'Any scene', scenes.map(x => [x.id, x.label])) : ''}
+        ${tags.length ? sel('tag', 'Any tag', tags) : ''}
+        <button class="chip" type="button" data-pft="fav" aria-pressed="false">★ Favourites</button>
+        <button class="chip" type="button" data-pft="only" aria-pressed="false">Chosen only</button>
+      </div>
+      <div class="spbar"><button class="btn sm" type="button" data-spall>Select all</button><button class="btn sm" type="button" data-spnone>Select none</button><span class="small" data-spshown></span></div>
+      <div class="spgrid selecting" data-spgrid tabindex="-1"></div>
+      <p class="small sptip">Click to tick. Shift-click ticks everything in between.</p>
+      <div class="acts"><button class="btn ghost" type="button" data-spclear>Clear all</button><span class="grow"></span><button class="btn" type="button" data-spx>Cancel</button><button class="btn pri" type="button" data-spdone>Done</button></div></div>`;
+    const grid = $('[data-spgrid]', bg);
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const im = e.target; im.src = im.dataset.src; io.unobserve(im); } }), { root: grid, rootMargin: '300px' }) : null;
+    const count = () => {
+      const inView = list.filter(s => chosen.has(s.id)).length;
+      $('[data-spcount]', bg).textContent = `${plural(chosen.size, 'still')} chosen`;
+      $('[data-spshown]', bg).textContent = `${list.length} shown${inView && inView !== chosen.size ? `, ${inView} of them chosen` : ''}`;
+      $('[data-spdone]', bg).textContent = chosen.size ? `Done (${chosen.size})` : 'Done';
+    };
+    const filter = () => {
+      const q = F.q.trim().toLowerCase(), b = F.board && D.boards.find(x => x.id === F.board), bset = b ? new Set(b.stills) : null, scn = F.scene && scenes.find(x => x.id === F.scene), sset = scn ? new Set(sceneStills(scn.f, scn.sc).map(x => x.id)) : null;
+      list = ordered.filter(s => (!F.film || s.film === F.film) && (!bset || bset.has(s.id)) && (!sset || sset.has(s.id)) && (!F.tag || (s.tags || []).includes(F.tag)) && (!F.fav || s.fav) && (!F.only || chosen.has(s.id))
+        && (!q || [filmOf(s), tc(s.t), s.note || '', ...(s.tags || []).map(tagName)].join(' ').toLowerCase().includes(q)));
+      anchor = -1;
+      io && io.disconnect();
+      const tile = (s, i) => `<button type="button" class="tile sptile ${chosen.has(s.id) ? 'sel' : ''}" data-i="${i}" aria-pressed="${chosen.has(s.id)}" title="${esc(filmOf(s))} · ${tc(s.t)}"><span class="im"><img ${io ? `data-src="${thumbURL(s)}"` : `src="${thumbURL(s)}" loading="lazy"`} alt="" decoding="async"></span><span class="ck">✓</span><span class="cap"><b>${esc(filmOf(s))}</b>${s.fav ? '<span class="fav">★</span>' : ''}<span class="tc">${tc(s.t)}</span></span></button>`;
+      /* tiles go in a chunk at a time, so a library of thousands never blocks the page */
+      const run = ++gen, put = from => { if (run !== gen || !bg.isConnected) return; const to = Math.min(list.length, from + (from ? 240 : 120)); grid.insertAdjacentHTML('beforeend', list.slice(from, to).map((s, j) => tile(s, from + j)).join('')); if (io) $$('img[data-src]:not([data-ob])', grid).forEach(im => { im.dataset.ob = 1; io.observe(im); }); if (to < list.length) setTimeout(() => put(to), 16); };
+      grid.innerHTML = list.length ? '' : '<p class="small" style="padding:20px">No stills match.</p>'; grid.scrollTop = 0;
+      if (list.length) put(0);
+      count();
+    };
+    const paint = i => { const el = grid.querySelector(`[data-i="${i}"]`); if (!el) return; const on = chosen.has(list[i].id); el.classList.toggle('sel', on); el.setAttribute('aria-pressed', on); };
+    const done = v => { io && io.disconnect(); bg.remove(); document.removeEventListener('keydown', key, true); prev && prev.focus && prev.focus(); res(v); };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+    const prev = document.activeElement;
+    bg.addEventListener('click', e => {
+      if (e.target === bg || e.target.closest('[data-spx]')) return done(null);
+      if (e.target.closest('[data-spdone]')) { const ids = ordered.filter(s => chosen.has(s.id)).map(s => s.id); return done(ids); }
+      const t = e.target.closest('.sptile');
+      if (t) {
+        const i = +t.dataset.i, on = !chosen.has(list[i].id);
+        if (e.shiftKey && anchor >= 0) { const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)]; for (let j = a; j <= b; j++) { on ? chosen.add(list[j].id) : chosen.delete(list[j].id); paint(j); } }
+        else { on ? chosen.add(list[i].id) : chosen.delete(list[i].id); paint(i); }
+        anchor = i; count(); return;
+      }
+      if (e.target.closest('[data-spall]')) { list.forEach((s, i) => { chosen.add(s.id); paint(i); }); count(); return; }
+      if (e.target.closest('[data-spnone]')) { list.forEach((s, i) => { chosen.delete(s.id); paint(i); }); if (F.only) filter(); else count(); return; }
+      if (e.target.closest('[data-spclear]')) { chosen.clear(); filter(); return; }
+      const tg = e.target.closest('[data-pft]'); if (tg) { const k = tg.dataset.pft; F[k] = !F[k]; tg.classList.toggle('on', F[k]); tg.setAttribute('aria-pressed', F[k]); filter(); }
+    });
+    bg.addEventListener('change', e => { const k = e.target.dataset.pf; if (k && k !== 'q') { F[k] = e.target.value; filter(); } });
+    bg.addEventListener('input', debounce(e => { if (e.target.dataset.pf === 'q') { F.q = e.target.value; filter(); } }, 200));
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(bg); filter();
+    $('[data-pf="q"]', bg).focus();
+  });
 }
 function openPrint(id, patch = {}) { const t = tplById(id); if (!t) return; PR.store[id] = { ...optsFor(t), ...patch }; prSave(); go('print/' + id); }
 function printCatalogue(main) {
@@ -5040,7 +5221,7 @@ window.__appRefresh = async function (o) {
 };
 /* Backups made here also carry what older backups left out: the Notebook saved from stills
    (kept in the films store as __kv:notebook) and Studio's own settings (post-it wall, print, calculators). */
-const __EXTRA_LS = ['studio.postits', 'studio.calc', 'film-studio.print'];
+const __EXTRA_LS = ['studio.postits', 'studio.calc', 'film-studio.print', 'film-studio.printsel'];
 async function __backupExtra() {
   const ls = {}; __EXTRA_LS.forEach(k => { const v = localStorage.getItem(k); if (v != null) ls[k] = v; });
   let notebook = null; try { notebook = await kvGet('notebook'); } catch (e) {}
