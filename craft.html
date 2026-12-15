@@ -14631,7 +14631,7 @@ function termLinksHtml(t) {
   const pr = home ? FC.practice.filter(p => (p.ch || []).includes(home.id)) : [];
   const rows = [];
   if (also.length) rows.push(`<p><b>Also comes up in</b> ${also.slice(0, 6).map(c => `<a href="#ch-${c.id}">${c.num} ${esc(c.title)}</a>`).join(' · ')}${also.length > 6 ? ` · <button class="linkbtn" data-sxq="${esc(t.term)}">and ${also.length - 6} more</button>` : ''}</p>`);
-  if (home && home.tryit) rows.push(`<p><b>Practise it</b> <a href="#ch-${home.id}/try">the ${home.num} exercise</a>${pr.length ? ' · ' + pr.slice(0, 3).map(p => `<a href="${STUDIO}#make" target="filmstudio">${esc(p.title)}</a>`).join(' · ') : ''}</p>`);
+  if (home && home.tryit) rows.push(`<p><b>Practise it</b> <a href="#ch-${home.id}/try">the ${home.num} exercise</a>${pr.length ? ' · ' + pr.slice(0, 3).map(p => `<a href="${STUDIO}#make/prac/${p.id}" target="filmstudio">${esc(p.title)}</a>`).join(' · ') : ''}</p>`);
   return rows.length ? `<div class="tlinks">${rows.join('')}</div>` : '';
 }
 
@@ -14676,7 +14676,7 @@ function viewSearch(q) {
       const inT = match(title, true); if (inT || match(body, false)) r.push({ k: 'chapters', w: inT ? (fold(c.title).startsWith(qq) ? 5 : 3.5) : 1, h: `<a class="r" href="#ch-${c.id}"><span>Chapter ${c.num}</span><b>${hl(c.title)}</b><br>${hl(snip(c.key + ' ' + strip(c.html)))}</a>` });
       if (c.tryit && c.tryit.brief) { const tx = sxText('cx' + c.id, () => c.title + ' ' + c.tryit.brief); if (match(tx, false)) r.push({ k: 'exercises', w: 1.5, h: `<a class="r" href="#ch-${c.id}"><span>Exercise · ${c.num}</span><b>${hl(c.title)}</b><br>${hl(snip(c.tryit.brief))}</a>` }); }
     });
-    FC.practice.forEach(p => { const tx = sxText('px' + p.id, () => p.title + ' ' + p.brief + ' ' + (p.learn || '')); if (match(tx, true)) r.push({ k: 'exercises', w: 1.4, h: `<a class="r" href="${STUDIO}#make" target="filmstudio"><span>Practice project · ${esc(p.time || '')}</span><b>${hl(p.title)}</b><br>${hl(snip(p.brief))}</a>` }); });
+    FC.practice.forEach(p => { const tx = sxText('px' + p.id, () => p.title + ' ' + p.brief + ' ' + (p.learn || '')); if (match(tx, true)) r.push({ k: 'exercises', w: 1.4, h: `<a class="r" href="${STUDIO}#make/prac/${p.id}" target="filmstudio"><span>Practice project · ${esc(p.time || '')}</span><b>${hl(p.title)}</b><br>${hl(snip(p.brief))}</a>` }); });
     FC.books.forEach(b => { if (match(fold(b.title + ' ' + b.author + ' ' + b.about), false)) r.push({ k: 'notes', w: 1, h: `<a class="r" href="#library"><span>Your book</span>${hl(b.title)} · ${esc(b.author)}</a>` }); });
     Object.entries(S.notes).forEach(([k, v]) => { if (v && chById[k] && match(fold(v), false)) r.push({ k: 'notes', w: 1, h: `<a class="r" href="#ch-${k}"><span>Your note · ${chById[k].num}</span>${hl(snip(v))}</a>` }); });
     S.clips.forEach(c => { if (match(fold(c.text), false)) r.push({ k: 'notes', w: .8, h: `<a class="r" href="#notebook"><span>Highlight · ${esc(c.book)}</span>${hl(snip(c.text))}</a>` }); });
