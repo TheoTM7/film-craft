@@ -3,7 +3,7 @@
    but pages already open keep running what they loaded: the new version shows on the next open.
    Old caches are deleted when the new version activates. All paths are relative to this file, so the
    site works at the domain root or under a sub-path such as /film-craft/. */
-const BUILD = '46ebbd49d97c';
+const BUILD = '189394e33422';
 const CACHE = 'film-craft-' + BUILD;
 const ASSETS = ["./", "index.html", "config.js", "craft.html", "export-old.html", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "manifest.webmanifest", "shell.css", "shell.js", "studio.html", "sync.js"];
 
